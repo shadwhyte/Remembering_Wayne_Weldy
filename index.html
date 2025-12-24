@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Slideshow</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            background: black;
+            overflow: hidden;
+        }
+        .slideshow {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        .slide {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            transition: opacity 1.5s ease-in-out;
+            object-fit: contain;
+            background: black;
+        }
+        .slide.active {
+            opacity: 1;
+        }
+        img, video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        video {
+            object-fit: cover; /* Videos usually look better when they cover the screen */
+        }
+    </style>
+</head>
+<body>
+    <div class="slideshow" id="slideshow"></div>
+
+    <script>
+        // Define each file type and its maximum count
+        const fileTypes = [
+            { ext: '.bmp',  count: 2 },
+            { ext: '.jpg',  count: 309 },
+            { ext: '.jpeg', count: 13 },
+            { ext: '.png',  count: 10 },
+            { ext: '.heic', count: 128 },
+            { ext: '.mp4',  count: 10 },
+            { ext: '.mov',  count: 11 }
+        ];
+
+        // Optional: Change the order of types here if you want a different sequence
+        // For example, move videos to the beginning: move the .mp4 and .mov objects up.
+
+        const container = document.getElementById('slideshow');
+        let mediaFiles = [];  // Will hold only files that actually exist
+        let currentIndex = 0;
+        let currentMedia = null;
+
+        // Build list of possible filenames
+        const possibleFiles = [];
+        fileTypes.forEach(type => {
+            for (let i = 1; i <= type.count; i++) {
+                possibleFiles.push(`${i}${type.ext}`);
+            }
+        });
+
+        // Test each file with a HEAD request to see if it exists (fast, no download)
+        async function filterExistingFiles() {
+            const existing = [];
+            for (const file of possibleFiles) {
+                try {
+                    const response = await fetch(file, { method: 'HEAD' });
+                    if (response.ok) {
+                        existing.push(file);
+                    }
+                } catch (e) {
+                    // File doesn't exist or network issue → skip
+                }
+            }
+            return existing;
+        }
+
+        function createSlide(src) {
+            let element;
+            if (src.match(/\.(mp4|mov)$/i)) {
+                element = document.createElement('video');
+                element.muted = true;
+                element.playsInline = true;
+                element.autoplay = true;
+                element.src = src;
+                element.onended = nextSlide;  // Go to next when video finishes
+            } else {
+                element = document.createElement('img');
+                element.src = src;
+                element.alt = src;
+                element.onerror = () => nextSlide();  // Safety net if file disappears
+            }
+            const slide = document.createElement('div');
+            slide.className = 'slide';
+            slide.appendChild(element);
+            return slide;
+        }
+
+        function showSlide(index) {
+            container.innerHTML = '';
+            const src = mediaFiles[index];
+            const slide = createSlide(src);
+            container.appendChild(slide);
+            slide.classList.add('active');
+            currentMedia = slide.querySelector('img') || slide.querySelector('video');
+
+            // Start timer for images only
+            if (currentMedia && currentMedia.tagName === 'IMG') {
+                clearTimeout(window.imageTimer);
+                window.imageTimer = setTimeout(nextSlide, imageDuration);
+            }
+        }
+
+        function nextSlide() {
+            if (currentMedia && currentMedia.tagName === 'IMG') {
+                clearTimeout(window.imageTimer);
+            }
+            currentIndex = (currentIndex + 1) % mediaFiles.length;
+            showSlide(currentIndex);
+        }
+
+        const imageDuration = 8000; // 8 seconds per image (adjust as you like)
+
+        // Start everything
+        (async () => {
+            mediaFiles = await filterExistingFiles();
+            if (mediaFiles.length === 0) {
+                container.innerHTML = '<p style="color:white; text-align:center; padding-top:50px;">No media files found.</p>';
+                return;
+            }
+            // Optional: sort again just in case (by filename)
+            mediaFiles.sort();
+            showSlide(0);
+        })();
+    </script>
+</body>
+</html>
